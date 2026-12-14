@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>浮光绘卷 · Lumina Canvas — SillyTavern 插件独立预览台</title>
+    <link rel="stylesheet" href="./style.css" />
+    <style>
+        body {
+            margin: 0;
+            font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+            background: #101118;
+            color: #eceaf4;
+            min-height: 100vh;
+        }
+        .preview-topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+            padding: 14px 24px;
+            background: #181a25;
+            border-bottom: 1px solid rgba(229, 190, 121, 0.25);
+        }
+        .preview-layout {
+            max-width: 1120px;
+            margin: 24px auto;
+            padding: 0 18px;
+            display: grid;
+            grid-template-columns: 1fr 330px;
+            gap: 20px;
+        }
+        @media (max-width: 880px) {
+            .preview-layout { grid-template-columns: 1fr; }
+        }
+        #chat {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        .mes {
+            background: rgba(27, 29, 41, 0.88);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            border-radius: 14px;
+            padding: 16px 18px;
+            line-height: 1.72;
+        }
+        .mes_head {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+        .name_text {
+            font-weight: 700;
+            color: var(--lum-accent, #e5be79);
+        }
+        .side-card {
+            background: rgba(25, 27, 38, 0.9);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+            padding: 16px;
+            height: fit-content;
+        }
+        .side-card h3 {
+            margin-top: 0;
+            font-size: 15px;
+            color: var(--lum-accent, #e5be79);
+        }
+    </style>
+</head>
+<body>
+    <div class="preview-topbar">
+        <div>
+            <strong>✦ 浮光绘卷 · Lumina Canvas</strong>
+            <span style="opacity:0.7;font-size:13px;margin-left:10px;">SillyTavern 扩展本地交互沙盒（无需启动酒馆即可测试 UI 与真实生图 API）</span>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;">
+            <label style="font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px;">
+                <input type="checkbox" id="mock-api-toggle" checked />
+                <span>免 Key 离线演示生图（关闭则请求真实配置的 API）</span>
+            </label>
+            <button class="lumina-btn lumina-btn-primary" id="btn-sim-msg">💬 模拟收到角色新剧情消息</button>
+        </div>
+    </div>
+
+    <div class="preview-layout">
+        <div id="chat">
+            <div class="mes" mesid="1">
+                <div class="mes_head"><span class="name_text">星野凛</span><span style="opacity:0.5;font-size:12px;">#1</span></div>
+                <div class="mes_text">
+                    <p>暮色透过图书馆高耸的彩绘玻璃窗洒进来，在旧木桌上投下斑驳的琥珀色光影。她轻轻合上厚重的羊皮卷，抬起眼眸望向你，嘴角带着一丝若有若无的笑意。</p>
+                    <p>[img: 1girl, long silver hair, violet eyes, gothic library, stained glass window, warm sunset rays, holding ancient leather book, gentle smile]</p>
+                    <p>“你比约定的时间早到了十分钟……看来你也对这卷禁书里的记录很感兴趣？”</p>
+                </div>
+            </div>
+            <div class="mes" mesid="2">
+                <div class="mes_head"><span class="name_text">星野凛</span><span style="opacity:0.5;font-size:12px;">#2（无标签消息 · 点击右上角「✦ 绘卷」体验 AI 自动提词配图）</span></div>
+                <div class="mes_text">
+                    <p>窗外忽然飘起了细雪，她走到窗边轻轻哈出一口白雾，回过头冲你弯起眼睛微微笑了起来，银色的长发在月光下泛着柔和的微光。</p>
+                </div>
+            </div>
+        </div>
+
+        <aside class="side-card">
+            <h3>酒馆扩展抽屉预览</h3>
+            <div id="lumina-preview-drawer-host"></div>
+            <hr class="lumina-divider" />
+            <div style="font-size:12.5px;opacity:0.8;line-height:1.6;">
+                <b>提示：</b><br />
+                1. 点击右下角 <b>✦ 浮光悬浮球</b>（可按住拖拽）或上方按钮即可打开四分页工坊；<br />
+                2. 取消勾选顶部「免 Key 离线演示生图」并在工坊填入你的真实 API Key，即可直接验证真实接口出图。
+            </div>
+        </aside>
+    </div>
+
+    <script>
+        // Mock SillyTavern context + optional offline SVG demo generator for zero-key UI testing
+        const listeners = {};
+        window.__LUMINA_MOCK_ST_CONTEXT__ = {
+            characterId: 0,
+            characters: [
+                {
+                    name: '星野凛',
+                    description: '1girl, long silver hair, glowing violet eyes, dark navy academy uniform, black choker',
+                },
+            ],
+            extension_prompt_types: { IN_CHAT: 1 },
+            setExtensionPrompt: (key, text, pos, depth) => {
+                console.log('[MockST setExtensionPrompt]', { key, pos, depth, preview: text.slice(0, 80) });
+            },
+            event_types: {
+                CHARACTER_MESSAGE_RENDERED: 'CHARACTER_MESSAGE_RENDERED',
+            },
+            eventSource: {
+                on: (evt, fn) => {
+                    (listeners[evt] = listeners[evt] || []).push(fn);
+                },
+                emit: (evt, payload) => {
+                    (listeners[evt] || []).forEach((fn) => fn(payload));
+                },
+            },
+        };
+
+        // Default to manual trigger off -> auto generate on in demo
+        const origFetch = window.fetch.bind(window);
+        window.fetch = async (url, opts) => {
+            const useMock = document.getElementById('mock-api-toggle')?.checked;
+            if (useMock && opts?.method === 'POST') {
+                await new Promise((r) => setTimeout(r, 650));
+                let promptText = 'Lumina Canvas Scene';
+                try {
+                    const parsed = JSON.parse(opts.body);
+                    promptText = parsed.prompt || parsed.inputs || promptText;
+                } catch {}
+                const hue1 = Math.floor(Math.random() * 360);
+                const hue2 = (hue1 + 55) % 360;
+                const safeLabel = promptText.replace(/[<>&"]/g, '').slice(0, 72);
+                const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="832" height="520" viewBox="0 0 832 520">
+                    <defs>
+                        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0%" stop-color="hsl(${hue1}, 52%, 22%)"/>
+                            <stop offset="100%" stop-color="hsl(${hue2}, 60%, 12%)"/>
+                        </linearGradient>
+                    </defs>
+                    <rect width="832" height="520" fill="url(#g)"/>
+                    <circle cx="650" cy="130" r="76" fill="hsla(${hue1}, 85%, 75%, 0.22)"/>
+                    <circle cx="650" cy="130" r="42" fill="hsla(${hue1}, 95%, 82%, 0.45)"/>
+                    <text x="46" y="245" fill="#f5e6c8" font-size="28" font-family="sans-serif" font-weight="bold">✦ 浮光绘卷 · 离线演示画作</text>
+                    <text x="46" y="292" fill="#d0cde0" font-size="16" font-family="sans-serif">${safeLabel}...</text>
+                    <text x="46" y="468" fill="rgba(255,255,255,0.45)" font-size="14" font-family="sans-serif">取消顶部「免 Key 离线演示」并填写 API Key 即可调用真实模型出图</text>
+                </svg>`;
+                const b64 = btoa(unescape(encodeURIComponent(svg)));
+                return new Response(JSON.stringify({ data: [{ b64_json: b64 }] }), {
+                    status: 200,
+                    headers: { 'Content-Type': 'application/json' },
+                });
+            }
+            return origFetch(url, opts);
+        };
+
+        let nextId = 3;
+        const sampleScenes = [
+            {
+                text: '夜雨敲打着霓虹闪烁的落地窗，她将热可可推到你面前，指尖还带着微凉的水汽。',
+                tag: '1girl, rainy night window, cyberpunk city lights bokeh, holding warm mug, soft indoor lighting, cozy cafe',
+            },
+            {
+                text: '山巅云海翻涌，长剑出鞘的瞬间映亮了漫天飞雪。',
+                tag: '1girl, swordswoman, snowy mountain peak, sea of clouds, glowing blade, dynamic pose, epic fantasy cg',
+            },
+        ];
+
+        document.getElementById('btn-sim-msg')?.addEventListener('click', () => {
+            const pick = sampleScenes[nextId % sampleScenes.length];
+            const id = String(nextId++);
+            const div = document.createElement('div');
+            div.className = 'mes';
+            div.setAttribute('mesid', id);
+            div.innerHTML = `
+                <div class="mes_head"><span class="name_text">星野凛</span><span style="opacity:0.5;font-size:12px;">#${id}</span></div>
+                <div class="mes_text">
+                    <p>${pick.text}</p>
+                    <p>[img: ${pick.tag}]</p>
+                </div>
+            `;
+            document.getElementById('chat').appendChild(div);
+            window.__LUMINA_MOCK_ST_CONTEXT__.eventSource.emit('CHARACTER_MESSAGE_RENDERED', id);
+        });
+    </script>
+    <script type="module" src="./index.js"></script>
+</body>
+</html>

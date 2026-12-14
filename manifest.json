@@ -1,0 +1,13 @@
+{
+  "display_name": "浮光绘卷 · Lumina Canvas",
+  "loading_order": 45,
+  "requires": [],
+  "optional": [],
+  "dependencies": [],
+  "js": "index.js",
+  "css": "style.css",
+  "author": "Yanbing-Luan",
+  "version": "1.0.0",
+  "homePage": "https://github.com/Yanbing-Luan/st-lumina-canvas",
+  "auto_update": true
+}
